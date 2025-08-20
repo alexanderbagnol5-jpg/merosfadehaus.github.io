@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mero’s Fade Haus - Booking</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 0; background: #f8f8f8; color: #333; }
+    header { background: #111; color: #fff; padding: 20px; text-align: center; font-size: 24px; font-weight: bold; }
+    main { padding: 20px; max-width: 600px; margin: auto; }
+    form { background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+    label { display: block; margin: 10px 0 5px; }
+    select, input { width: 100%; padding: 10px; margin-bottom: 15px; border: 1px solid #ccc; border-radius: 5px; }
+    button { background: #111; color: #fff; padding: 10px; border: none; border-radius: 5px; cursor: pointer; width: 100%; font-size: 16px; }
+    button:hover { background: #444; }
+    .admin-panel { margin-top: 40px; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+    .slots { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .slot { padding: 8px; border: 1px solid #ccc; border-radius: 5px; display: flex; justify-content: space-between; align-items: center; }
+    .busy { background: #f8d7da; }
+    .vacant { background: #d4edda; }
+    .reset-btn { margin-top: 15px; background: #b30000; }
+  </style>
+</head>
+<body>
+  <header>Mero’s Fade Haus ✂️ - Book Your Haircut</header>
+  <main>
+    <form id="bookingForm">
+      <label for="date">Choose Date:</label>
+      <input type="date" id="date" name="date" required>
+
+      <label for="time">Choose Time:</label>
+      <select id="time" name="time" required></select>
+
+      <label for="service">Service:</label>
+      <select id="service" name="service" required>
+        <option value="shop">Haircut at Shop - ₱70</option>
+        <option value="home">Home Service (Price depends on location)</option>
+      </select>
+
+      <button type="submit">Book Appointment</button>
+    </form>
+
+    <div class="admin-panel">
+      <h3>Admin Controls - Time Slot Availability</h3>
+      <label for="adminDate">Select Date:</label>
+      <input type="date" id="adminDate">
+      <div id="slotsContainer" class="slots"></div>
+      <button class="reset-btn" id="resetBtn">Reset All to Vacant</button>
+    </div>
+  </main>
+
+  <script>
+    const timeSlots = [
+      "8:00 AM - 9:00 AM",
+      "9:00 AM - 10:00 AM",
+      "10:00 AM - 11:00 AM",
+      "11:00 AM - 12:00 PM",
+      "12:00 PM - 1:00 PM",
+      "1:00 PM - 2:00 PM",
+      "2:00 PM - 3:00 PM",
+      "3:00 PM - 4:00 PM",
+      "4:00 PM - 5:00 PM"
+    ];
+
+    const bookingForm = document.getElementById("bookingForm");
+    const timeSelect = document.getElementById("time");
+    const dateInput = document.getElementById("date");
+    const adminDateInput = document.getElementById("adminDate");
+    const slotsContainer = document.getElementById("slotsContainer");
+    const resetBtn = document.getElementById("resetBtn");
+
+    // Date limits: today to +30 days
+    const today = new Date();
+    const dd = String(today.getDate()).padStart(2, '0');
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const yyyy = today.getFullYear();
+    const minDate = yyyy + '-' + mm + '-' + dd;
+    dateInput.min = minDate;
+    adminDateInput.min = minDate;
+
+    const maxDateObj = new Date(today);
+    maxDateObj.setDate(maxDateObj.getDate() + 30);
+    const ddMax = String(maxDateObj.getDate()).padStart(2, '0');
+    const mmMax = String(maxDateObj.getMonth() + 1).padStart(2, '0');
+    const yyyyMax = maxDateObj.getFullYear();
+    const maxDate = yyyyMax + '-' + mmMax + '-' + ddMax;
+    dateInput.max = maxDate;
+    adminDateInput.max = maxDate;
+
+    // Load availability from localStorage
+    function getAvailability(date) {
+      return JSON.parse(localStorage.getItem("availability_" + date)) || {};
+    }
+
+    function saveAvailability(date, data) {
+      localStorage.setItem("availability_" + date, JSON.stringify(data));
+    }
+
+    // Populate time options
+    function populateTimes(date) {
+      timeSelect.innerHTML = "";
+      const availability = getAvailability(date);
+      timeSlots.forEach(slot => {
+        const option = document.createElement("option");
+        option.value = slot;
+        option.textContent = slot;
+        if (availability[slot] === "busy") {
+          option.disabled = true;
+          option.textContent += " (Fully Booked)";
+        }
+        timeSelect.appendChild(option);
+      });
+    }
+
+    // Admin panel slots
+    function loadAdminSlots(date) {
+      slotsContainer.innerHTML = "";
+      const availability = getAvailability(date);
+      timeSlots.forEach(slot => {
+        const div = document.createElement("div");
+        div.className = "slot " + (availability[slot] === "busy" ? "busy" : "vacant");
+        div.textContent = slot;
+
+        const toggleBtn = document.createElement("button");
+        toggleBtn.textContent = availability[slot] === "busy" ? "❌ Busy" : "✅ Vacant";
+        toggleBtn.style.marginLeft = "10px";
+        toggleBtn.onclick = () => {
+          availability[slot] = availability[slot] === "busy" ? "vacant" : "busy";
+          saveAvailability(date, availability);
+          loadAdminSlots(date);
+          populateTimes(date);
+        };
+
+        div.appendChild(toggleBtn);
+        slotsContainer.appendChild(div);
+      });
+    }
+
+    // Reset button
+    resetBtn.onclick = () => {
+      const date = adminDateInput.value;
+      if (!date) return;
+      const availability = {};
+      timeSlots.forEach(slot => availability[slot] = "vacant");
+      saveAvailability(date, availability);
+      loadAdminSlots(date);
+      populateTimes(date);
+    };
+
+    // Handle booking
+    bookingForm.onsubmit = (e) => {
+      e.preventDefault();
+      const date = dateInput.value;
+      const time = timeSelect.value;
+      const service = document.getElementById("service").value;
+      if (!date || !time) return;
+
+      const availability = getAvailability(date);
+      availability[time] = "busy";
+      saveAvailability(date, availability);
+
+      alert("Booking confirmed for " + date + " at " + time);
+      loadAdminSlots(date);
+      populateTimes(date);
+
+      // Redirect to Facebook Messenger with pre-filled message
+      const message = encodeURIComponent("Hello, I booked a haircut at Mero’s Fade Haus on " + date + " at " + time + ". Please confirm. Thanks!");
+      window.location.href = "https://www.facebook.com/share/1CHzYi6Wa6/?mibextid=wwXIfr&text=" + message;
+    };
+
+    // Initialize default
+    dateInput.value = minDate;
+    adminDateInput.value = minDate;
+    populateTimes(minDate);
+    loadAdminSlots(minDate);
+  </script>
+</body>
+</html>
